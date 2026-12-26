@@ -1,0 +1,19 @@
+# Gradle & Android Studio
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.cxx/
+
+# Downloaded native binaries & bundled node_modules (populated at build time)
+app/libnode/
+app/src/main/assets/nodejs-project/node_modules/
+app/src/main/assets/nodejs-project/package-lock.json
+app/src/main/assets/nodejs-project/.env
+app/src/main/assets/nodejs-project/library.json
+
+# OS
+.DS_Store
+Thumbs.db

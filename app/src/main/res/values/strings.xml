@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TelePlay</string>
+    <string name="loading_title">Starting TelePlay...</string>
+    <string name="loading_subtitle">Launching local streaming engine</string>
+</resources>

@@ -1,0 +1,14 @@
+{
+  "name": "teleplay-android-node",
+  "version": "1.0.0",
+  "description": "TelePlay embedded Node.js streaming & extraction engine for Android",
+  "main": "boot.js",
+  "type": "commonjs",
+  "dependencies": {
+    "big-integer": "^1.6.52",
+    "cors": "^2.8.6",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "telegram": "^2.26.22"
+  }
+}

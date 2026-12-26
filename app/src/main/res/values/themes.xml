@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TelePlay" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="android:statusBarColor">#14173A</item>
+        <item name="android:navigationBarColor">#14173A</item>
+        <item name="android:windowBackground">#14173A</item>
+    </style>
+</resources>

@@ -1,0 +1,100 @@
+name: Build TelePlay Android APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: "18"
+
+      - name: Install Android SDK & NDK components
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0" "cmake;3.22.1" "ndk;24.0.8215888"
+
+      - name: Download nodejs-mobile v18.20.4 Android binaries
+        run: |
+          curl -fL "https://github.com/nodejs-mobile/nodejs-mobile/releases/download/v18.20.4/nodejs-mobile-v18.20.4-android.zip" -o /tmp/nodejs-mobile.zip
+          unzip -q /tmp/nodejs-mobile.zip -d /tmp/nodejs-mobile-out
+          mkdir -p app/libnode
+          BIN_DIR=$(find /tmp/nodejs-mobile-out -type d -name "bin" | head -n 1)
+          INC_DIR=$(find /tmp/nodejs-mobile-out -type d -name "include" | head -n 1)
+          cp -r "$BIN_DIR" app/libnode/bin
+          cp -r "$INC_DIR" app/libnode/include
+          ls -la app/libnode/bin/arm64-v8a/libnode.so app/libnode/include/node/node.h
+
+      - name: Bundle Node.js dependencies into APK assets
+        working-directory: app/src/main/assets/nodejs-project
+        run: |
+          npm install --omit=optional --no-audit --no-fund
+          rm -f package-lock.json
+          node -e '
+            const fs = require("fs"), path = require("path");
+            const hits = [];
+            function walk(dir) {
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, ent.name);
+                if (ent.isDirectory()) walk(p);
+                else if (/\.(c|m)?js$/.test(ent.name)) {
+                  const s = fs.readFileSync(p, "utf8");
+                  if (/\\p\{(?:ID_Start|ID_Continue|Letter|L|N|P|S|Z|M|C|Script|General_Category)/i.test(s)) {
+                    hits.push(p);
+                  }
+                }
+              }
+            }
+            walk(".");
+            console.log("Unicode property regex scan matches:", hits);
+            if (hits.length) process.exit(1);
+          '
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build Debug APK
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename and stage APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/TelePlay.apk
+          unzip -l dist/TelePlay.apk | grep "\.so$" || true
+          ls -lh dist/TelePlay.apk
+
+      - name: Upload TelePlay-APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TelePlay-APK
+          path: dist/TelePlay.apk
+
+      - name: Publish Direct Download APK Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release upload v1.0.0 dist/TelePlay.apk --clobber
+          else
+            gh release create v1.0.0 dist/TelePlay.apk --title "TelePlay Mobile v1.0.0" --notes "Fresh shareable TelePlay Android APK (1-click no-CLI setup, zero preloaded data)."
+          fi
