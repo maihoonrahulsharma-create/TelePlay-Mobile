@@ -575,10 +575,38 @@ app.get("/api/telegram/status", (req, res) => {
     });
 });
 
+const BUILTIN_APP_ID = 31147926;
+const BUILTIN_APP_HASH = "3a1a85762565918107fa5785afda943a";
+
 function resolveAppCredentials(body) {
-    const apiId = Number(body?.apiId);
-    const apiHash = String(body?.apiHash || "").trim();
-    return { apiId, apiHash };
+    const customId = Number(body?.apiId);
+    const customHash = String(body?.apiHash || "").trim();
+    if (body?.useDefaultKeys !== false && (!customId || !customHash)) {
+        return { apiId: BUILTIN_APP_ID, apiHash: BUILTIN_APP_HASH };
+    }
+    if (body?.useDefaultKeys === true) {
+        return { apiId: BUILTIN_APP_ID, apiHash: BUILTIN_APP_HASH };
+    }
+    return { apiId: customId, apiHash: customHash };
+}
+
+function readLibraryGroups() {
+    try {
+        if (!fs.existsSync(LIBRARY_PATH)) return {};
+        const raw = fs.readFileSync(LIBRARY_PATH, "utf8");
+        const parsed = JSON.parse(raw);
+        if (parsed && parsed.machineId && parsed.machineId !== CURRENT_MACHINE_ID) {
+            return {};
+        }
+        return parsed && typeof parsed.groups === "object" ? parsed.groups : {};
+    } catch (_) {
+        return {};
+    }
+}
+
+function writeLibraryGroups(groups) {
+    fs.mkdirSync(path.dirname(LIBRARY_PATH), { recursive: true });
+    fs.writeFileSync(LIBRARY_PATH, JSON.stringify({ machineId: CURRENT_MACHINE_ID, groups }, null, 2), "utf8");
 }
 
 app.post("/api/telegram/connect", async (req, res) => {
@@ -764,27 +792,140 @@ app.post("/api/telegram/logout", async (req, res) => {
 });
 
 app.get("/api/library", (req, res) => {
-    try {
-        if (!fs.existsSync(LIBRARY_PATH)) return res.json({ groups: {} });
-        const raw = fs.readFileSync(LIBRARY_PATH, "utf8");
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.machineId && parsed.machineId !== CURRENT_MACHINE_ID) {
-            return res.json({ groups: {} });
-        }
-        res.json({ groups: parsed && typeof parsed.groups === "object" ? parsed.groups : {} });
-    } catch (_) {
-        res.json({ groups: {} });
-    }
+    res.json({ groups: readLibraryGroups() });
 });
 
 app.post("/api/library", (req, res) => {
     try {
         const groups = req.body && typeof req.body.groups === "object" ? req.body.groups : {};
-        fs.mkdirSync(path.dirname(LIBRARY_PATH), { recursive: true });
-        fs.writeFileSync(LIBRARY_PATH, JSON.stringify({ machineId: CURRENT_MACHINE_ID, groups }, null, 2), "utf8");
+        writeLibraryGroups(groups);
         res.json({ success: true });
     } catch (err) {
         res.status(500).json({ success: false, error: err.message });
+    }
+});
+
+// Auto-fetch .txt playlist files saved in the logged-in user's own Telegram Saved Messages
+app.get("/api/telegram/sync-saved-txt", async (req, res) => {
+    if (!telegramReady || !client) {
+        return res.status(503).json({ success: false, error: "Telegram is not connected yet." });
+    }
+
+    const lineLinkRe = /(.*) - https:\/\/t\.me\/(?:c\/)?([a-zA-Z0-9_]+)\/(\d+)/;
+    try {
+        const existing = readLibraryGroups();
+        const importedNames = [];
+        const messages = await client.getMessages("me", { limit: 80 });
+
+        for (const msg of messages) {
+            if (!msg || !msg.document) continue;
+            const fileName = getDocumentFileName(msg);
+            const mime = String(msg.document.mimeType || "").toLowerCase();
+            if (!fileName.toLowerCase().endsWith(".txt") && mime !== "text/plain") continue;
+            if (Number(msg.document.size || 0) > 15 * 1024 * 1024) continue;
+
+            try {
+                const buf = await client.downloadMedia(msg, {});
+                if (!buf) continue;
+                const text = buf.toString("utf8").replace(/^\uFEFF/, "");
+                const validLines = text.split(/\r?\n/).filter((l) => lineLinkRe.test(l)).length;
+                if (validLines === 0) continue;
+
+                const cleanName = (fileName.replace(/\.txt$/i, "").trim() || `Saved_${msg.id}`);
+                existing[cleanName] = text;
+                importedNames.push(cleanName);
+            } catch (_) {}
+        }
+
+        if (importedNames.length > 0) {
+            writeLibraryGroups(existing);
+        }
+
+        res.json({
+            success: true,
+            importedCount: importedNames.length,
+            importedNames,
+            groups: existing,
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            error: `Could not check Saved Messages: ${err?.errorMessage || err?.message || err}`,
+        });
+    }
+});
+
+// List the logged-in user's joined Telegram Channels & Supergroups
+app.get("/api/telegram/dialogs", async (req, res) => {
+    if (!telegramReady || !client) {
+        return res.status(503).json({ success: false, error: "Telegram is not connected yet." });
+    }
+
+    try {
+        const dialogs = await client.getDialogs({ limit: 120 });
+        const channels = [];
+        for (const d of dialogs) {
+            if (!d || !d.isChannel || !d.entity) continue;
+            const username = d.entity.username ? String(d.entity.username) : "";
+            const numericId = String(d.entity.id || "");
+            const rawChatId = username || numericId;
+            if (!rawChatId) continue;
+            channels.push({
+                rawChatId,
+                numericId,
+                username,
+                title: String(d.title || d.entity.title || username || `Channel ${numericId}`),
+            });
+        }
+        res.json({ success: true, channels });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            error: `Could not load Telegram channels: ${err?.errorMessage || err?.message || err}`,
+        });
+    }
+});
+
+// Auto-detect earliest & latest message IDs in a Telegram channel/group for 1-click extraction
+app.get("/api/telegram/channel-range", async (req, res) => {
+    if (!telegramReady || !client) {
+        return res.status(503).json({ success: false, error: "Telegram is not connected yet." });
+    }
+
+    const rawChatId = String(req.query.chatId || "").trim();
+    if (!rawChatId) {
+        return res.status(400).json({ success: false, error: "chatId is required." });
+    }
+
+    try {
+        const peerId = normalizeChatId(rawChatId);
+        const latestMsgs = await client.getMessages(peerId, { limit: 1 });
+        let firstMsg = null;
+        for await (const m of client.iterMessages(peerId, { reverse: true, limit: 1 })) {
+            firstMsg = m;
+            break;
+        }
+        const lastMsg = latestMsgs && latestMsgs[0];
+        if (!firstMsg || !lastMsg) {
+            return res.status(404).json({ success: false, error: "No messages found in this channel." });
+        }
+
+        const firstId = Math.min(firstMsg.id, lastMsg.id);
+        const lastId = Math.max(firstMsg.id, lastMsg.id);
+        const linkPrefix = /^\d+$/.test(rawChatId) ? `https://t.me/c/${rawChatId}` : `https://t.me/${rawChatId}`;
+
+        res.json({
+            success: true,
+            firstId,
+            lastId,
+            firstLink: `${linkPrefix}/${firstId}`,
+            lastLink: `${linkPrefix}/${lastId}`,
+        });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            error: `Could not read channel range: ${err?.errorMessage || err?.message || err}`,
+        });
     }
 });
 

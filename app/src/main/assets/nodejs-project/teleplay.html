@@ -474,6 +474,15 @@ h1,h2,h3,h4,p{margin:0}
         </div>
 
         <div class="ext-grid">
+          <div class="ext-field-group full">
+            <label for="ext-channel-select">Quick Pick from My Telegram Channels / Groups (Optional — auto-fills links)</label>
+            <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+              <select id="ext-channel-select" class="field" style="flex:1;min-width:200px" onchange="window.pickChannelForExtract(this.value)">
+                <option value="">-- Select a joined channel or group --</option>
+              </select>
+              <button type="button" id="ext-load-ch-btn" class="btn-soft" onclick="window.loadExtractorChannels(true)">🔄 Load My Channels</button>
+            </div>
+          </div>
           <div class="ext-field-group">
             <label for="ext-first-link">First Video Link *</label>
             <input type="text" id="ext-first-link" class="field" placeholder="Paste first video link (e.g. https://t.me/c/123456/1)" oninput="this.classList.remove('field-err')">
@@ -531,7 +540,7 @@ h1,h2,h3,h4,p{margin:0}
           </div>
           <div>
             <h3>Telegram Setup (No CLI Needed)</h3>
-            <p>Connect your Telegram account using your API ID, API Hash, and OTP — or paste an existing Session String.</p>
+            <p>Just enter your Telegram mobile number and OTP — API keys &amp; session setup happen automatically.</p>
           </div>
         </div>
 
@@ -545,16 +554,23 @@ h1,h2,h3,h4,p{margin:0}
         <!-- TAB 1 (DEFAULT): OTP LOGIN IN BROWSER -->
         <div id="setup-tab-otp">
           <div class="setup-note">
-            Enter your own <b>API ID</b> and <b>API Hash</b> (from <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a>) along with your Telegram mobile number and OTP — your Session String will be generated and saved on this phone automatically.
+            <b>No API ID or Session String needed!</b> Just enter your Telegram mobile number (+91...) and verify the OTP — your Session String is generated &amp; saved automatically, and any <code>.txt</code> playlists in your Telegram Saved Messages are fetched automatically!
+          </div>
+
+          <div style="margin-bottom:14px">
+            <label class="ext-toggle">
+              <input type="checkbox" id="otp-use-default" checked onchange="window.toggleCustomApiFields('otp')">
+              <span>Use Built-in App Keys (Recommended — no API ID needed)</span>
+            </label>
           </div>
 
           <div class="ext-grid">
-            <div id="otp-custom-api-id" class="ext-field-group">
-              <label for="otp-api-id">Telegram API ID *</label>
+            <div id="otp-custom-api-id" class="ext-field-group hidden">
+              <label for="otp-api-id">Telegram API ID</label>
               <input type="text" id="otp-api-id" class="field" placeholder="e.g. 12345678">
             </div>
-            <div id="otp-custom-api-hash" class="ext-field-group">
-              <label for="otp-api-hash">Telegram API Hash *</label>
+            <div id="otp-custom-api-hash" class="ext-field-group hidden">
+              <label for="otp-api-hash">Telegram API Hash</label>
               <input type="text" id="otp-api-hash" class="field" placeholder="e.g. 0123456789abcdef0123456789abcdef">
             </div>
             <div class="ext-field-group full">
@@ -591,20 +607,27 @@ h1,h2,h3,h4,p{margin:0}
         <!-- TAB 2: DIRECT SESSION STRING -->
         <div id="setup-tab-direct" class="hidden">
           <div class="setup-note">
-            If you already have a saved <b>Session String</b> from a previous OTP login, paste your API ID, API Hash, and Session String below to connect immediately.
+            If you already have a saved <b>Session String</b> from a previous OTP login, paste it below to connect immediately.
+          </div>
+
+          <div style="margin-bottom:14px">
+            <label class="ext-toggle">
+              <input type="checkbox" id="setup-use-default" checked onchange="window.toggleCustomApiFields('direct')">
+              <span>Use Built-in App Keys (if you don't have your own API ID/Hash)</span>
+            </label>
           </div>
 
           <div class="ext-grid">
-            <div id="setup-custom-api-id" class="ext-field-group">
-              <label for="setup-api-id">Telegram API ID *</label>
+            <div id="setup-custom-api-id" class="ext-field-group hidden">
+              <label for="setup-api-id">Telegram API ID</label>
               <input type="text" id="setup-api-id" class="field" placeholder="e.g. 12345678">
             </div>
-            <div id="setup-custom-api-hash" class="ext-field-group">
-              <label for="setup-api-hash">Telegram API Hash *</label>
+            <div id="setup-custom-api-hash" class="ext-field-group hidden">
+              <label for="setup-api-hash">Telegram API Hash</label>
               <input type="text" id="setup-api-hash" class="field" placeholder="e.g. 0123456789abcdef0123456789abcdef">
             </div>
             <div class="ext-field-group full">
-              <label for="setup-session-str">Session String *</label>
+              <label for="setup-session-str">Session String</label>
               <input type="password" id="setup-session-str" class="field" placeholder="Paste your Telegram StringSession here...">
             </div>
           </div>
@@ -617,21 +640,18 @@ h1,h2,h3,h4,p{margin:0}
 
         <div class="ext-actions" style="margin-top:14px">
           <button id="setup-go-home-btn" class="btn-primary hidden" onclick="window.goHome()">📚 Open My Subjects</button>
+          <button id="setup-sync-txt-btn" class="btn-soft hidden" onclick="window.syncSavedTxt()">📥 Fetch My .txt from Telegram</button>
           <button id="setup-go-ext-btn" class="btn-soft hidden" onclick="window.openExtractor()">⚡ Open Video Extractor</button>
           <button id="setup-disconnect-btn" class="btn-soft hidden" onclick="window.disconnectTelegram()">🔌 Disconnect Session</button>
           <button id="setup-reset-btn" class="btn-soft" style="color:var(--err)" onclick="window.resetAllData()">🔄 Reset App (Fresh Start)</button>
         </div>
 
         <details style="margin-top:20px" class="setup-note">
-          <summary style="cursor:pointer;font-weight:800;font-size:.9rem">❓ How to get an API ID, API Hash, and Session String?</summary>
+          <summary style="cursor:pointer;font-weight:800;font-size:.9rem">❓ How does login &amp; auto-fetch work?</summary>
           <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
-            <p><b>1. How to get your own API ID &amp; API Hash (free, one-time):</b></p>
-            <p>• Open <a href="https://my.telegram.org" target="_blank" rel="noopener">https://my.telegram.org</a> in your browser and sign in with your Telegram phone number.<br>
-               • Enter the confirmation code sent to your Telegram app.<br>
-               • Click <b>API development tools</b>.<br>
-               • Fill in any App title (e.g. <code>TelePlay</code>), Short name (e.g. <code>teleplay</code>), select <b>Desktop</b>, and click <b>Create application</b>.<br>
-               • Copy your <b>App api_id</b> and <b>App api_hash</b> and paste them into the fields above.</p>
-            <p><b>2. Where does the Session String come from?</b> When you verify using <b>Mobile + OTP Login</b>, this app automatically generates your Session String, saves it locally on your phone, and displays it so you can copy it as a backup.</p>
+            <p><b>1. Quickest Login (Mobile + OTP):</b> Simply enter your <b>Mobile Number (+91...)</b> and click <b>Send OTP</b>. Built-in App Keys are enabled automatically.</p>
+            <p><b>2. Automatic .txt &amp; Channel Fetch:</b> Once you verify the OTP, TelePlay automatically scans your Telegram <b>Saved Messages</b> for any <code>.txt</code> playlist files you saved, and lets you pick any joined Channel/Group directly inside <b>Extract Videos</b>.</p>
+            <p><b>3. Want to use your own API ID &amp; Hash? (Optional):</b> Uncheck <i>Use Built-in App Keys</i> above and enter keys from <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a>.</p>
           </div>
         </details>
       </div>
@@ -876,11 +896,12 @@ function renderEmpty() {
             <div class="big-orb">${UI.book}</div>
             <h3>Your library is empty</h3>
             <p>${setupNeeded
-                ? 'To get started, connect your Telegram account in Telegram Setup, then extract videos or upload a .txt playlist.'
-                : 'Telegram is connected ✅ Paste group links in Extract Videos or upload a .txt file to start watching!'}</p>
+                ? 'To get started, enter your Telegram mobile number & OTP in Telegram Setup.'
+                : 'Telegram is connected ✅ Pick any channel in Extract Videos, fetch .txt playlists from Saved Messages, or upload a .txt file!'}</p>
             <div style="display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:6px">
-                ${setupNeeded ? `<button class="btn-primary" style="width:auto;padding:13px 24px" onclick="window.openSetup()">🔑 Telegram Setup</button>` : ''}
-                <button class="btn-primary" style="width:auto;padding:13px 24px" onclick="window.openExtractor()">⚡ Extract Videos</button>
+                ${setupNeeded ? `<button class="btn-primary" style="width:auto;padding:13px 24px" onclick="window.openSetup()">📱 Mobile + OTP Login</button>` : ''}
+                ${!setupNeeded ? `<button class="btn-primary" style="width:auto;padding:13px 24px" onclick="window.openExtractor()">⚡ Extract Videos</button>` : ''}
+                ${!setupNeeded ? `<button class="btn-soft" onclick="window.syncSavedTxt()">📥 Fetch My .txt from Telegram</button>` : ''}
                 <button class="btn-soft" onclick="document.getElementById('file-upload').click()">📂 Upload .txt</button>
             </div>
         </div>`;
@@ -970,7 +991,12 @@ function showSpecialView(viewName, title) {
     const sc = $('main-scroll-area'); if (sc) sc.scrollTop = 0;
 }
 
-window.openExtractor = () => showSpecialView('extractor', 'Video Extractor');
+window.openExtractor = () => {
+    showSpecialView('extractor', 'Video Extractor');
+    if (window.tgStatus && window.tgStatus.ready) {
+        window.loadExtractorChannels(false);
+    }
+};
 window.openSetup = () => {
     showSpecialView('setup', 'Telegram Setup');
     window.checkTelegramStatus(false);
@@ -1014,6 +1040,7 @@ function applyTelegramStatusUI(data) {
         banner.textContent = `🟢 Connected: ${who} — You are ready to extract and stream videos!`;
         $('setup-disconnect-btn').classList.remove('hidden');
         $('setup-go-home-btn').classList.remove('hidden');
+        $('setup-sync-txt-btn').classList.remove('hidden');
         $('setup-go-ext-btn').classList.remove('hidden');
     } else if (data.connecting) {
         lbl.textContent = 'Connecting...';
@@ -1028,6 +1055,7 @@ function applyTelegramStatusUI(data) {
             : '🟡 Telegram is not connected yet. Sign in with your Mobile Number & OTP below, or paste an existing Session String.';
         $('setup-disconnect-btn').classList.add('hidden');
         $('setup-go-home-btn').classList.add('hidden');
+        $('setup-sync-txt-btn').classList.add('hidden');
         $('setup-go-ext-btn').classList.add('hidden');
     }
 
@@ -1059,14 +1087,109 @@ window.checkTelegramStatus = async (autoOpenIfNeeded = true) => {
     }
 };
 
+window.toggleCustomApiFields = (mode) => {
+    if (mode === 'otp') {
+        const useDefault = $('otp-use-default').checked;
+        $('otp-custom-api-id').classList.toggle('hidden', useDefault);
+        $('otp-custom-api-hash').classList.toggle('hidden', useDefault);
+    } else {
+        const useDefault = $('setup-use-default').checked;
+        $('setup-custom-api-id').classList.toggle('hidden', useDefault);
+        $('setup-custom-api-hash').classList.toggle('hidden', useDefault);
+    }
+};
+
+window.syncSavedTxt = async (quiet = false) => {
+    const btn = $('setup-sync-txt-btn');
+    if (btn) { btn.disabled = true; btn.textContent = '⏳ Fetching .txt...'; }
+    try {
+        const res = await fetch(`${SERVER_URL}/api/telegram/sync-saved-txt`);
+        const data = await res.json();
+        if (res.ok && data.success) {
+            if (data.groups && typeof data.groups === 'object') {
+                window.savedGroups = { ...window.savedGroups, ...data.groups };
+                saveLocalCacheOnly();
+                updateUIWithGroups();
+            }
+            if (data.importedCount > 0) {
+                toast(`Fetched ${data.importedCount} .txt playlist(s) from Saved Messages ✅`, 'ok');
+            } else if (!quiet) {
+                toast('No .txt playlist files found in Telegram Saved Messages', 'warn');
+            }
+            return data.importedCount || 0;
+        }
+        if (!quiet) toast(data.error || 'Could not fetch from Telegram', 'err');
+    } catch (_) {
+        if (!quiet) toast('Could not reach local server', 'err');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '📥 Fetch My .txt from Telegram'; }
+    }
+    return 0;
+};
+
+let extractorChannelsCache = [];
+window.loadExtractorChannels = async (force = false) => {
+    const select = $('ext-channel-select');
+    const btn = $('ext-load-ch-btn');
+    if (!select) return;
+    if (!force && extractorChannelsCache.length > 0) return;
+    if (btn) { btn.disabled = true; btn.textContent = 'Loading...'; }
+    try {
+        const res = await fetch(`${SERVER_URL}/api/telegram/dialogs`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            if (force) setExtractorStatus(`❌ ${data.error || 'Could not load channels.'}`, 'err');
+            return;
+        }
+        extractorChannelsCache = Array.isArray(data.channels) ? data.channels : [];
+        select.innerHTML = `<option value="">-- Select a joined channel or group (${extractorChannelsCache.length}) --</option>`
+            + extractorChannelsCache.map((c) => {
+                const label = c.username ? `${c.title} (@${c.username})` : c.title;
+                return `<option value="${esc(c.rawChatId)}">${esc(label)}</option>`;
+            }).join('');
+        if (force) toast(`Loaded ${extractorChannelsCache.length} channel(s) ✅`, 'ok');
+    } catch (_) {
+        if (force) setExtractorStatus('❌ Could not reach local server.', 'err');
+    } finally {
+        if (btn) { btn.disabled = false; btn.textContent = '🔄 Load My Channels'; }
+    }
+};
+
+window.pickChannelForExtract = async (rawChatId) => {
+    if (!rawChatId) return;
+    const ch = extractorChannelsCache.find((c) => c.rawChatId === rawChatId);
+    if (ch && !$('ext-batch-name').value.trim()) {
+        $('ext-batch-name').value = ch.title;
+    }
+    setExtractorStatus(`Detecting first & last post for "${ch ? ch.title : rawChatId}"...`, 'warn', true);
+    try {
+        const res = await fetch(`${SERVER_URL}/api/telegram/channel-range?chatId=${encodeURIComponent(rawChatId)}`);
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            setExtractorStatus(`❌ ${data.error || 'Could not auto-detect links for this channel.'}`, 'err');
+            return;
+        }
+        $('ext-first-link').value = data.firstLink;
+        $('ext-last-link').value = data.lastLink;
+        if (ch) $('ext-batch-name').value = ch.title;
+        setExtractorStatus(`✅ Links auto-filled (${data.firstId} → ${data.lastId}). Tap "Extract & Download .txt"!`, 'ok');
+    } catch (_) {
+        setExtractorStatus('❌ Could not reach local server.', 'err');
+    }
+};
+
 window.connectWithSession = async () => {
+    const useDefaultKeys = $('setup-use-default').checked;
     const apiId = $('setup-api-id').value.trim();
     const apiHash = $('setup-api-hash').value.trim();
     const sessionString = $('setup-session-str').value.trim();
     const btn = $('setup-connect-btn');
 
-    if (!apiId || !apiHash || !sessionString) {
-        setSetupMessage('❌ Please enter API ID, API Hash, and Session String.', 'err');
+    if (!sessionString || (!useDefaultKeys && (!apiId || !apiHash))) {
+        setSetupMessage(
+            useDefaultKeys ? '❌ Please enter your Session String.' : '❌ Please enter API ID, API Hash, and Session String.',
+            'err'
+        );
         return;
     }
 
@@ -1078,17 +1201,23 @@ window.connectWithSession = async () => {
         const res = await fetch(`${SERVER_URL}/api/telegram/connect`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ apiId, apiHash, sessionString }),
+            body: JSON.stringify({ useDefaultKeys, apiId, apiHash, sessionString }),
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
             setSetupMessage(`❌ ${data.error || 'Could not connect.'}`, 'err');
             return;
         }
-        setSetupMessage('✅ Telegram connected and saved! Open My Subjects or Video Extractor.', 'ok');
-        toast('Telegram connected ✅', 'ok');
         $('setup-session-str').value = '';
         await window.checkTelegramStatus(false);
+        const imported = await window.syncSavedTxt(true);
+        setSetupMessage(
+            imported > 0
+                ? `✅ Connected & fetched ${imported} .txt playlist(s) from your Telegram Saved Messages!`
+                : '✅ Telegram connected and saved! Open Video Extractor or My Subjects.',
+            'ok'
+        );
+        toast('Telegram connected ✅', 'ok');
     } catch (e) {
         setSetupMessage('❌ Could not reach local server.', 'err');
     } finally {
@@ -1098,13 +1227,17 @@ window.connectWithSession = async () => {
 };
 
 window.sendTelegramOtp = async () => {
+    const useDefaultKeys = $('otp-use-default').checked;
     const apiId = $('otp-api-id').value.trim();
     const apiHash = $('otp-api-hash').value.trim();
     const phoneNumber = $('otp-phone').value.trim();
     const btn = $('otp-send-btn');
 
-    if (!apiId || !apiHash || !phoneNumber) {
-        setSetupMessage('❌ Please enter API ID, API Hash, and Phone Number.', 'err');
+    if (!phoneNumber || (!useDefaultKeys && (!apiId || !apiHash))) {
+        setSetupMessage(
+            useDefaultKeys ? '❌ Please enter your Telegram Mobile Number (e.g. +91...).' : '❌ Please enter API ID, API Hash, and Phone Number.',
+            'err'
+        );
         return;
     }
 
@@ -1117,7 +1250,7 @@ window.sendTelegramOtp = async () => {
         const res = await fetch(`${SERVER_URL}/api/telegram/send-code`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ apiId, apiHash, phoneNumber }),
+            body: JSON.stringify({ useDefaultKeys, apiId, apiHash, phoneNumber }),
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -1172,9 +1305,16 @@ window.verifyTelegramOtp = async () => {
         }
         $('otp-code').value = '';
         $('otp-password').value = '';
-        setSetupMessage('✅ Login successful! Session saved and ready.', 'ok');
-        toast('Telegram logged in ✅', 'ok');
         await window.checkTelegramStatus(false);
+        setSetupMessage('✅ Login successful! Checking your Telegram Saved Messages for .txt playlists...', 'warn');
+        const imported = await window.syncSavedTxt(true);
+        setSetupMessage(
+            imported > 0
+                ? `✅ Login successful! Automatically fetched ${imported} .txt playlist(s) from your Telegram Saved Messages. Open My Subjects!`
+                : '✅ Login successful! Session saved. Open Video Extractor to pick any Telegram channel or upload a .txt file.',
+            'ok'
+        );
+        toast('Telegram logged in ✅', 'ok');
     } catch (e) {
         setSetupMessage('❌ Could not reach local server.', 'err');
     } finally {
