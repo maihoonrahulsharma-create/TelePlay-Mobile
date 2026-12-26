@@ -540,52 +540,79 @@ h1,h2,h3,h4,p{margin:0}
           </div>
           <div>
             <h3>Telegram Setup (No CLI Needed)</h3>
-            <p>Just enter your Telegram mobile number and OTP — API keys &amp; session setup happen automatically.</p>
+            <p>Enter your Telegram mobile number to automatically get your own personal API ID, API Hash, and Session String.</p>
           </div>
         </div>
 
         <div id="setup-conn-banner" class="ext-status warn">⏳ Checking server status...</div>
 
         <div class="setup-tabs" style="margin-top:16px">
-          <button id="tab-btn-otp" class="setup-tab active" onclick="window.switchSetupTab('otp')">📱 Mobile + OTP Login (Easiest)</button>
-          <button id="tab-btn-direct" class="setup-tab" onclick="window.switchSetupTab('direct')">🔑 Paste Session String</button>
+          <button id="tab-btn-otp" class="setup-tab active" onclick="window.switchSetupTab('otp')">📱 Mobile Number Setup (Auto)</button>
+          <button id="tab-btn-direct" class="setup-tab" onclick="window.switchSetupTab('direct')">🔑 Paste Existing Keys / Session</button>
         </div>
 
-        <!-- TAB 1 (DEFAULT): OTP LOGIN IN BROWSER -->
+        <!-- TAB 1 (DEFAULT): AUTO API KEYS + OTP LOGIN IN BROWSER -->
         <div id="setup-tab-otp">
           <div class="setup-note">
-            <b>No API ID or Session String needed!</b> Just enter your Telegram mobile number (+91...) and verify the OTP — your Session String is generated &amp; saved automatically, and any <code>.txt</code> playlists in your Telegram Saved Messages are fetched automatically!
+            <b>100% Personal &amp; Fresh Setup:</b> Enter only your <b>Telegram Mobile Number (+91...)</b>. TelePlay automatically fetches or creates <b>your own API ID, API Hash, and Session String</b> directly on your phone — no shared keys and no preloaded data.
           </div>
 
           <div style="margin-bottom:14px">
             <label class="ext-toggle">
-              <input type="checkbox" id="otp-use-default" checked onchange="window.toggleCustomApiFields('otp')">
-              <span>Use Built-in App Keys (Recommended — no API ID needed)</span>
+              <input type="checkbox" id="otp-manual-keys" onchange="window.toggleCustomApiFields('otp')">
+              <span>I already have my own API ID &amp; API Hash (Skip auto-fetch)</span>
             </label>
           </div>
 
           <div class="ext-grid">
-            <div id="otp-custom-api-id" class="ext-field-group hidden">
-              <label for="otp-api-id">Telegram API ID</label>
-              <input type="text" id="otp-api-id" class="field" placeholder="e.g. 12345678">
-            </div>
-            <div id="otp-custom-api-hash" class="ext-field-group hidden">
-              <label for="otp-api-hash">Telegram API Hash</label>
-              <input type="text" id="otp-api-hash" class="field" placeholder="e.g. 0123456789abcdef0123456789abcdef">
-            </div>
             <div class="ext-field-group full">
               <label for="otp-phone">Telegram Mobile Number (with country code, e.g. +91)</label>
               <input type="text" id="otp-phone" class="field" placeholder="+919876543210">
             </div>
+            <div id="otp-custom-api-id" class="ext-field-group hidden">
+              <label for="otp-api-id">Your Telegram API ID</label>
+              <input type="text" id="otp-api-id" class="field" placeholder="e.g. 12345678">
+            </div>
+            <div id="otp-custom-api-hash" class="ext-field-group hidden">
+              <label for="otp-api-hash">Your Telegram API Hash</label>
+              <input type="text" id="otp-api-hash" class="field" placeholder="e.g. 0123456789abcdef0123456789abcdef">
+            </div>
           </div>
-          <div class="ext-actions">
-            <button id="otp-send-btn" class="btn-primary" onclick="window.sendTelegramOtp()">📩 Send OTP</button>
+
+          <div id="otp-auto-actions" class="ext-actions">
+            <button id="mytg-send-btn" class="btn-primary" onclick="window.sendMyTgCode()">📩 Get Login Code (Auto API Keys)</button>
+          </div>
+          <div id="otp-manual-actions" class="ext-actions hidden">
+            <button id="otp-send-btn" class="btn-primary" onclick="window.sendTelegramOtp()">📩 Send Telegram OTP</button>
+          </div>
+
+          <div id="mytg-code-box" class="hidden" style="margin-top:20px;padding-top:18px;border-top:2px dashed var(--sh-dark)">
+            <div class="setup-note" style="margin-bottom:12px">
+              Open the <b>"Telegram"</b> chat in your Telegram app and copy the <b>Web login code</b> sent by Telegram, then paste it below:
+            </div>
+            <div class="ext-grid">
+              <div class="ext-field-group full">
+                <label for="mytg-web-code">Telegram Web Login Code</label>
+                <input type="text" id="mytg-web-code" class="field" placeholder="Paste web login code (e.g. aB3dE9fG...)">
+              </div>
+            </div>
+            <div class="ext-actions">
+              <button id="mytg-complete-btn" class="btn-primary" onclick="window.completeMyTgAndSendOtp()">⚡ Fetch My API ID, Hash &amp; Send OTP</button>
+            </div>
+          </div>
+
+          <div id="otp-fetched-keys-box" class="hidden" style="margin-top:18px">
+            <div class="setup-note" style="color:var(--ok);margin-bottom:0">
+              <b>✅ Your Personal Telegram App Keys Ready:</b><br>
+              API ID: <code id="otp-fetched-id"></code><br>
+              API Hash: <code id="otp-fetched-hash" style="word-break:break-all"></code>
+            </div>
           </div>
 
           <div id="otp-verify-box" class="hidden" style="margin-top:20px;padding-top:18px;border-top:2px dashed var(--sh-dark)">
             <div class="ext-grid">
               <div class="ext-field-group">
-                <label for="otp-code">Telegram OTP Code</label>
+                <label for="otp-code">5-Digit Telegram Login OTP</label>
                 <input type="text" id="otp-code" class="field" placeholder="12345">
               </div>
               <div id="otp-2fa-group" class="ext-field-group">
@@ -599,35 +626,28 @@ h1,h2,h3,h4,p{margin:0}
           </div>
 
           <div id="otp-session-box" class="hidden" style="margin-top:18px">
-            <label style="font-size:.8rem;font-weight:800;color:var(--ok);display:block;margin-bottom:6px">✅ Your new Session String has been generated and saved (you can copy it as a backup):</label>
-            <textarea id="otp-session-out" class="ext-preview" style="min-height:85px" readonly></textarea>
+            <label style="font-size:.8rem;font-weight:800;color:var(--ok);display:block;margin-bottom:6px">✅ Your Personal Credentials (API ID, API Hash &amp; Session String) — Saved locally on your device:</label>
+            <textarea id="otp-session-out" class="ext-preview" style="min-height:110px" readonly></textarea>
           </div>
         </div>
 
         <!-- TAB 2: DIRECT SESSION STRING -->
         <div id="setup-tab-direct" class="hidden">
           <div class="setup-note">
-            If you already have a saved <b>Session String</b> from a previous OTP login, paste it below to connect immediately.
-          </div>
-
-          <div style="margin-bottom:14px">
-            <label class="ext-toggle">
-              <input type="checkbox" id="setup-use-default" checked onchange="window.toggleCustomApiFields('direct')">
-              <span>Use Built-in App Keys (if you don't have your own API ID/Hash)</span>
-            </label>
+            If you already have your own <b>API ID</b>, <b>API Hash</b>, and <b>Session String</b> from a previous setup, paste them below to connect immediately.
           </div>
 
           <div class="ext-grid">
-            <div id="setup-custom-api-id" class="ext-field-group hidden">
-              <label for="setup-api-id">Telegram API ID</label>
+            <div id="setup-custom-api-id" class="ext-field-group">
+              <label for="setup-api-id">Your Telegram API ID *</label>
               <input type="text" id="setup-api-id" class="field" placeholder="e.g. 12345678">
             </div>
-            <div id="setup-custom-api-hash" class="ext-field-group hidden">
-              <label for="setup-api-hash">Telegram API Hash</label>
+            <div id="setup-custom-api-hash" class="ext-field-group">
+              <label for="setup-api-hash">Your Telegram API Hash *</label>
               <input type="text" id="setup-api-hash" class="field" placeholder="e.g. 0123456789abcdef0123456789abcdef">
             </div>
             <div class="ext-field-group full">
-              <label for="setup-session-str">Session String</label>
+              <label for="setup-session-str">Your Session String *</label>
               <input type="password" id="setup-session-str" class="field" placeholder="Paste your Telegram StringSession here...">
             </div>
           </div>
@@ -640,18 +660,18 @@ h1,h2,h3,h4,p{margin:0}
 
         <div class="ext-actions" style="margin-top:14px">
           <button id="setup-go-home-btn" class="btn-primary hidden" onclick="window.goHome()">📚 Open My Subjects</button>
-          <button id="setup-sync-txt-btn" class="btn-soft hidden" onclick="window.syncSavedTxt()">📥 Fetch My .txt from Telegram</button>
           <button id="setup-go-ext-btn" class="btn-soft hidden" onclick="window.openExtractor()">⚡ Open Video Extractor</button>
+          <button id="setup-sync-txt-btn" class="btn-soft hidden" onclick="window.syncSavedTxt()">📥 Fetch My .txt from Telegram</button>
           <button id="setup-disconnect-btn" class="btn-soft hidden" onclick="window.disconnectTelegram()">🔌 Disconnect Session</button>
           <button id="setup-reset-btn" class="btn-soft" style="color:var(--err)" onclick="window.resetAllData()">🔄 Reset App (Fresh Start)</button>
         </div>
 
         <details style="margin-top:20px" class="setup-note">
-          <summary style="cursor:pointer;font-weight:800;font-size:.9rem">❓ How does login &amp; auto-fetch work?</summary>
+          <summary style="cursor:pointer;font-weight:800;font-size:.9rem">❓ How does automatic per-user setup work?</summary>
           <div style="margin-top:12px;display:flex;flex-direction:column;gap:8px">
-            <p><b>1. Quickest Login (Mobile + OTP):</b> Simply enter your <b>Mobile Number (+91...)</b> and click <b>Send OTP</b>. Built-in App Keys are enabled automatically.</p>
-            <p><b>2. Automatic .txt &amp; Channel Fetch:</b> Once you verify the OTP, TelePlay automatically scans your Telegram <b>Saved Messages</b> for any <code>.txt</code> playlist files you saved, and lets you pick any joined Channel/Group directly inside <b>Extract Videos</b>.</p>
-            <p><b>3. Want to use your own API ID &amp; Hash? (Optional):</b> Uncheck <i>Use Built-in App Keys</i> above and enter keys from <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a>.</p>
+            <p><b>1. Completely Yours (Zero Shared Keys):</b> When you enter your mobile number and tap <b>Get Login Code</b>, TelePlay connects directly from your phone to Telegram (<code>my.telegram.org</code>), retrieves or registers <b>your own API ID &amp; API Hash</b>, and sends an OTP for <b>your own Session String</b>.</p>
+            <p><b>2. Clean Library:</b> Nothing is preloaded — you only see the <code>.txt</code> playlists or channels that <b>you</b> add or extract.</p>
+            <p><b>3. Manual Fallback:</b> If Telegram blocks automatic creation on your network/VPN, open <a href="https://my.telegram.org" target="_blank" rel="noopener">my.telegram.org</a> once in your browser, copy your API ID &amp; Hash, and tick <i>"I already have my own API ID &amp; API Hash"</i> above.</p>
           </div>
         </details>
       </div>
@@ -1031,6 +1051,10 @@ function applyTelegramStatusUI(data) {
         if (!$('setup-api-id').value) $('setup-api-id').value = data.apiId;
         if (!$('otp-api-id').value) $('otp-api-id').value = data.apiId;
     }
+    if (data.apiHash) {
+        if (!$('setup-api-hash').value) $('setup-api-hash').value = data.apiHash;
+        if (!$('otp-api-hash').value) $('otp-api-hash').value = data.apiHash;
+    }
 
     if (data.ready) {
         dot.classList.add('ok');
@@ -1089,13 +1113,105 @@ window.checkTelegramStatus = async (autoOpenIfNeeded = true) => {
 
 window.toggleCustomApiFields = (mode) => {
     if (mode === 'otp') {
-        const useDefault = $('otp-use-default').checked;
-        $('otp-custom-api-id').classList.toggle('hidden', useDefault);
-        $('otp-custom-api-hash').classList.toggle('hidden', useDefault);
-    } else {
-        const useDefault = $('setup-use-default').checked;
-        $('setup-custom-api-id').classList.toggle('hidden', useDefault);
-        $('setup-custom-api-hash').classList.toggle('hidden', useDefault);
+        const manual = $('otp-manual-keys').checked;
+        $('otp-custom-api-id').classList.toggle('hidden', !manual);
+        $('otp-custom-api-hash').classList.toggle('hidden', !manual);
+        $('otp-manual-actions').classList.toggle('hidden', !manual);
+        $('otp-auto-actions').classList.toggle('hidden', manual);
+        if (manual) $('mytg-code-box').classList.add('hidden');
+    }
+};
+
+window.sendMyTgCode = async () => {
+    const phoneNumber = $('otp-phone').value.trim();
+    const btn = $('mytg-send-btn');
+
+    if (!phoneNumber || phoneNumber.length < 7) {
+        setSetupMessage('❌ Please enter your Telegram Mobile Number with country code (e.g. +919876543210).', 'err');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Requesting Code... ⏳';
+    setSetupMessage('⏳ Contacting my.telegram.org to get a login code...', 'warn');
+    $('otp-verify-box').classList.add('hidden');
+    $('otp-fetched-keys-box').classList.add('hidden');
+    $('otp-session-box').classList.add('hidden');
+
+    try {
+        const res = await fetch(`${SERVER_URL}/api/telegram/mytg/send-code`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ phoneNumber }),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            setSetupMessage(`❌ ${data.error || 'Could not request login code.'}`, 'err');
+            return;
+        }
+        $('mytg-code-box').classList.remove('hidden');
+        setSetupMessage('📩 Web Login Code sent to your Telegram app ("Telegram" chat)! Paste it below.', 'ok');
+    } catch (e) {
+        setSetupMessage('❌ Could not reach local server.', 'err');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '📩 Get Login Code (Auto API Keys)';
+    }
+};
+
+window.completeMyTgAndSendOtp = async () => {
+    const webCode = $('mytg-web-code').value.trim();
+    const btn = $('mytg-complete-btn');
+
+    if (!webCode) {
+        setSetupMessage('❌ Please enter the Web Login Code from your Telegram chat.', 'err');
+        return;
+    }
+
+    btn.disabled = true;
+    btn.textContent = 'Fetching API Keys & Sending OTP... ⏳';
+    setSetupMessage('⏳ Fetching your personal API ID & API Hash from Telegram...', 'warn');
+
+    try {
+        const res = await fetch(`${SERVER_URL}/api/telegram/mytg/complete`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ webCode }),
+        });
+        const data = await res.json();
+
+        if (!res.ok || !data.success) {
+            setSetupMessage(`❌ ${data.error || 'Could not fetch API keys.'}`, 'err');
+            if (data.myTgBlocked) {
+                $('otp-manual-keys').checked = true;
+                window.toggleCustomApiFields('otp');
+            }
+            return;
+        }
+
+        if (data.apiId && data.apiHash) {
+            $('otp-api-id').value = data.apiId;
+            $('otp-api-hash').value = data.apiHash;
+            $('setup-api-id').value = data.apiId;
+            $('setup-api-hash').value = data.apiHash;
+            $('otp-fetched-id').textContent = data.apiId;
+            $('otp-fetched-hash').textContent = data.apiHash;
+            $('otp-fetched-keys-box').classList.remove('hidden');
+        }
+        $('mytg-code-box').classList.add('hidden');
+        $('mytg-web-code').value = '';
+        $('otp-verify-box').classList.remove('hidden');
+        setSetupMessage(
+            data.isCodeViaApp
+                ? '✅ Your API ID & Hash are ready! Enter the 5-digit Login OTP sent to your Telegram app below.'
+                : '✅ Your API ID & Hash are ready! Enter the 5-digit Login OTP sent to your phone below.',
+            'ok'
+        );
+    } catch (e) {
+        setSetupMessage('❌ Could not reach local server.', 'err');
+    } finally {
+        btn.disabled = false;
+        btn.textContent = '⚡ Fetch My API ID, Hash & Send OTP';
     }
 };
 
@@ -1179,17 +1295,13 @@ window.pickChannelForExtract = async (rawChatId) => {
 };
 
 window.connectWithSession = async () => {
-    const useDefaultKeys = $('setup-use-default').checked;
     const apiId = $('setup-api-id').value.trim();
     const apiHash = $('setup-api-hash').value.trim();
     const sessionString = $('setup-session-str').value.trim();
     const btn = $('setup-connect-btn');
 
-    if (!sessionString || (!useDefaultKeys && (!apiId || !apiHash))) {
-        setSetupMessage(
-            useDefaultKeys ? '❌ Please enter your Session String.' : '❌ Please enter API ID, API Hash, and Session String.',
-            'err'
-        );
+    if (!apiId || !apiHash || !sessionString) {
+        setSetupMessage('❌ Please enter your API ID, API Hash, and Session String.', 'err');
         return;
     }
 
@@ -1201,7 +1313,7 @@ window.connectWithSession = async () => {
         const res = await fetch(`${SERVER_URL}/api/telegram/connect`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ useDefaultKeys, apiId, apiHash, sessionString }),
+            body: JSON.stringify({ apiId, apiHash, sessionString }),
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -1210,13 +1322,7 @@ window.connectWithSession = async () => {
         }
         $('setup-session-str').value = '';
         await window.checkTelegramStatus(false);
-        const imported = await window.syncSavedTxt(true);
-        setSetupMessage(
-            imported > 0
-                ? `✅ Connected & fetched ${imported} .txt playlist(s) from your Telegram Saved Messages!`
-                : '✅ Telegram connected and saved! Open Video Extractor or My Subjects.',
-            'ok'
-        );
+        setSetupMessage('✅ Telegram connected and saved! Use Extract Videos or Add .txt list to add your own playlists.', 'ok');
         toast('Telegram connected ✅', 'ok');
     } catch (e) {
         setSetupMessage('❌ Could not reach local server.', 'err');
@@ -1227,17 +1333,13 @@ window.connectWithSession = async () => {
 };
 
 window.sendTelegramOtp = async () => {
-    const useDefaultKeys = $('otp-use-default').checked;
     const apiId = $('otp-api-id').value.trim();
     const apiHash = $('otp-api-hash').value.trim();
     const phoneNumber = $('otp-phone').value.trim();
     const btn = $('otp-send-btn');
 
-    if (!phoneNumber || (!useDefaultKeys && (!apiId || !apiHash))) {
-        setSetupMessage(
-            useDefaultKeys ? '❌ Please enter your Telegram Mobile Number (e.g. +91...).' : '❌ Please enter API ID, API Hash, and Phone Number.',
-            'err'
-        );
+    if (!apiId || !apiHash || !phoneNumber) {
+        setSetupMessage('❌ Please enter your API ID, API Hash, and Phone Number.', 'err');
         return;
     }
 
@@ -1250,7 +1352,7 @@ window.sendTelegramOtp = async () => {
         const res = await fetch(`${SERVER_URL}/api/telegram/send-code`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ useDefaultKeys, apiId, apiHash, phoneNumber }),
+            body: JSON.stringify({ apiId, apiHash, phoneNumber }),
         });
         const data = await res.json();
         if (!res.ok || !data.success) {
@@ -1268,7 +1370,7 @@ window.sendTelegramOtp = async () => {
         setSetupMessage('❌ Could not reach local server.', 'err');
     } finally {
         btn.disabled = false;
-        btn.textContent = '📩 Send OTP';
+        btn.textContent = '📩 Send Telegram OTP';
     }
 };
 
@@ -1299,21 +1401,18 @@ window.verifyTelegramOtp = async () => {
             return;
         }
 
-        if (data.sessionString) {
-            $('otp-session-out').value = data.sessionString;
+        const credsLines = [];
+        if (data.apiId) credsLines.push(`API_ID: ${data.apiId}`);
+        if (data.apiHash) credsLines.push(`API_HASH: ${data.apiHash}`);
+        if (data.sessionString) credsLines.push(`SESSION_STRING:\n${data.sessionString}`);
+        if (credsLines.length > 0) {
+            $('otp-session-out').value = credsLines.join('\n');
             $('otp-session-box').classList.remove('hidden');
         }
         $('otp-code').value = '';
         $('otp-password').value = '';
         await window.checkTelegramStatus(false);
-        setSetupMessage('✅ Login successful! Checking your Telegram Saved Messages for .txt playlists...', 'warn');
-        const imported = await window.syncSavedTxt(true);
-        setSetupMessage(
-            imported > 0
-                ? `✅ Login successful! Automatically fetched ${imported} .txt playlist(s) from your Telegram Saved Messages. Open My Subjects!`
-                : '✅ Login successful! Session saved. Open Video Extractor to pick any Telegram channel or upload a .txt file.',
-            'ok'
-        );
+        setSetupMessage('✅ Login successful! Your personal API ID, API Hash & Session String are saved. Open Extract Videos or tap Add .txt list to add your own playlists!', 'ok');
         toast('Telegram logged in ✅', 'ok');
     } catch (e) {
         setSetupMessage('❌ Could not reach local server.', 'err');

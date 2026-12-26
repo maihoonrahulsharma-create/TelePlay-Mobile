@@ -3,6 +3,7 @@ const fs = require("fs");
 const os = require("os");
 const crypto = require("crypto");
 const http = require("http");
+const https = require("https");
 const path = require("path");
 const { exec } = require("child_process");
 const { Api, TelegramClient, utils, errors } = require("telegram");
@@ -51,6 +52,7 @@ let telegramConnecting = false;
 let telegramUser = null;
 let telegramLastError = null;
 let pendingAuth = null;
+let pendingMyTg = null;
 
 const MEDIA_CACHE_TTL_MS = 25 * 60 * 1000;
 const MEDIA_CACHE_MAX = 250;
@@ -569,25 +571,110 @@ app.get("/api/telegram/status", (req, res) => {
         needsSetup: !telegramReady,
         hasCredentials: Boolean(apiId && apiHash && hasSession),
         apiId: apiId || "",
+        apiHash: apiHash || "",
         hasApiHash: Boolean(apiHash),
         user: telegramUser,
         lastError: telegramLastError,
     });
 });
 
-const BUILTIN_APP_ID = 31147926;
-const BUILTIN_APP_HASH = "3a1a85762565918107fa5785afda943a";
-
 function resolveAppCredentials(body) {
-    const customId = Number(body?.apiId);
-    const customHash = String(body?.apiHash || "").trim();
-    if (body?.useDefaultKeys !== false && (!customId || !customHash)) {
-        return { apiId: BUILTIN_APP_ID, apiHash: BUILTIN_APP_HASH };
-    }
-    if (body?.useDefaultKeys === true) {
-        return { apiId: BUILTIN_APP_ID, apiHash: BUILTIN_APP_HASH };
-    }
+    const customId = Number(body?.apiId) || Number(process.env.TELEGRAM_API_ID) || 0;
+    const customHash = String(body?.apiHash || process.env.TELEGRAM_API_HASH || "").trim();
     return { apiId: customId, apiHash: customHash };
+}
+
+function myTgRequest(method, reqPath, { form = null, cookie = "" } = {}) {
+    return new Promise((resolve, reject) => {
+        const bodyStr = form ? new URLSearchParams(form).toString() : "";
+        const headers = {
+            "User-Agent": "Mozilla/5.0 (Linux; Android 14; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Mobile Safari/537.36",
+            "Accept": "application/json, text/html, */*",
+            "Origin": "https://my.telegram.org",
+            "Referer": "https://my.telegram.org/auth",
+            "X-Requested-With": "XMLHttpRequest",
+        };
+        if (cookie) headers["Cookie"] = cookie;
+        if (form) {
+            headers["Content-Type"] = "application/x-www-form-urlencoded; charset=UTF-8";
+            headers["Content-Length"] = Buffer.byteLength(bodyStr);
+        }
+
+        const req = https.request(
+            {
+                hostname: "my.telegram.org",
+                port: 443,
+                path: reqPath,
+                method,
+                headers,
+                timeout: 20000,
+            },
+            (res) => {
+                const chunks = [];
+                res.on("data", (chunk) => chunks.push(chunk));
+                res.on("end", () => {
+                    const text = Buffer.concat(chunks).toString("utf8");
+                    const setCookies = Array.isArray(res.headers["set-cookie"])
+                        ? res.headers["set-cookie"].map((c) => String(c).split(";")[0].trim()).filter(Boolean)
+                        : [];
+                    resolve({
+                        status: res.statusCode || 0,
+                        headers: res.headers,
+                        cookies: setCookies,
+                        body: text,
+                    });
+                });
+            }
+        );
+        req.on("timeout", () => {
+            req.destroy(new Error("Request to my.telegram.org timed out."));
+        });
+        req.on("error", reject);
+        if (bodyStr) req.write(bodyStr);
+        req.end();
+    });
+}
+
+function parseMyTgAppsHtml(html) {
+    const idMatch = html.match(/App\s+api_id[\s\S]{0,400}?>\s*(\d{5,12})\s*</i);
+    const hashMatch = html.match(/App\s+api_hash[\s\S]{0,400}?>\s*([0-9a-f]{32})\s*</i);
+    const createHashMatch =
+        html.match(/<input[^>]*name=["']hash["'][^>]*value=["']([^"']+)["']/i) ||
+        html.match(/<input[^>]*value=["']([^"']+)["'][^>]*name=["']hash["']/i);
+    return {
+        apiId: idMatch ? Number(idMatch[1]) : 0,
+        apiHash: hashMatch ? hashMatch[1].trim() : "",
+        createHash: createHashMatch ? createHashMatch[1].trim() : "",
+    };
+}
+
+async function startTelegramOtp(apiId, apiHash, phoneNumber) {
+    if (pendingAuth?.client) {
+        await destroyClientSafely(pendingAuth.client);
+        pendingAuth = null;
+    }
+
+    const authClient = new TelegramClient(new StringSession(""), apiId, apiHash, {
+        connectionRetries: 5,
+    });
+
+    try {
+        await authClient.connect();
+        const sendResult = await authClient.sendCode({ apiId, apiHash }, phoneNumber);
+        pendingAuth = {
+            client: authClient,
+            apiId,
+            apiHash,
+            phoneNumber,
+            phoneCodeHash: sendResult.phoneCodeHash,
+            awaitingPassword: false,
+        };
+        return { isCodeViaApp: Boolean(sendResult.isCodeViaApp) };
+    } catch (err) {
+        await destroyClientSafely(authClient);
+        pendingAuth = null;
+        throw err;
+    }
 }
 
 function readLibraryGroups() {
@@ -655,41 +742,149 @@ app.post("/api/telegram/connect", async (req, res) => {
     }
 });
 
+app.post("/api/telegram/mytg/send-code", async (req, res) => {
+    const phoneNumber = String(req.body?.phoneNumber || "").trim();
+    if (!phoneNumber || phoneNumber.length < 7) {
+        return res.status(400).json({ success: false, error: "Please enter a valid Telegram mobile number with country code (e.g. +91...)." });
+    }
+
+    try {
+        const resp = await myTgRequest("POST", "/auth/send_password", {
+            form: { phone: phoneNumber },
+        });
+
+        let parsed = null;
+        try {
+            parsed = JSON.parse(resp.body);
+        } catch (_) {}
+
+        if (!parsed || !parsed.random_hash) {
+            const rawErr = (resp.body || "").trim();
+            return res.status(400).json({
+                success: false,
+                error: rawErr && rawErr.length < 220
+                    ? `Telegram rejected code request: ${rawErr}`
+                    : "Could not send code via my.telegram.org. Please check your phone number format (e.g. +91...) and try again.",
+            });
+        }
+
+        pendingMyTg = {
+            phoneNumber,
+            randomHash: String(parsed.random_hash),
+        };
+        res.json({ success: true });
+    } catch (err) {
+        res.status(500).json({
+            success: false,
+            error: `Network error reaching my.telegram.org: ${err.message}`,
+        });
+    }
+});
+
+app.post("/api/telegram/mytg/complete", async (req, res) => {
+    if (!pendingMyTg) {
+        return res.status(400).json({ success: false, error: "Please enter your phone number and request a Web Login Code first." });
+    }
+
+    const webCode = String(req.body?.webCode || "").trim();
+    if (!webCode) {
+        return res.status(400).json({ success: false, error: "Please enter the confirmation code sent by Telegram." });
+    }
+
+    const { phoneNumber, randomHash } = pendingMyTg;
+
+    try {
+        const loginResp = await myTgRequest("POST", "/auth/login", {
+            form: {
+                phone: phoneNumber,
+                random_hash: randomHash,
+                password: webCode,
+            },
+        });
+
+        const cookieHeader = loginResp.cookies.join("; ");
+        if (loginResp.body.trim() !== "true" || !cookieHeader.includes("stel_token")) {
+            const msg = loginResp.body.trim();
+            return res.status(400).json({
+                success: false,
+                error: msg && msg !== "false" && msg.length < 200
+                    ? msg
+                    : "Invalid confirmation code. Check the code in your 'Telegram' chat and try again.",
+            });
+        }
+
+        let appsPage = await myTgRequest("GET", "/apps", { cookie: cookieHeader });
+        let parsed = parseMyTgAppsHtml(appsPage.body);
+
+        if ((!parsed.apiId || !parsed.apiHash) && parsed.createHash) {
+            const platforms = ["desktop", "android"];
+            for (const platform of platforms) {
+                const suffix = crypto.randomBytes(3).toString("hex");
+                const createResp = await myTgRequest("POST", "/apps/create", {
+                    cookie: cookieHeader,
+                    form: {
+                        hash: parsed.createHash,
+                        app_title: "TelePlay Player",
+                        app_shortname: `teleplay${suffix}`,
+                        app_url: platform === "android" ? "https://telegram.org" : "",
+                        app_platform: platform,
+                        app_desc: "Personal TelePlay Player",
+                    },
+                });
+                if (createResp.body.trim() === "") {
+                    appsPage = await myTgRequest("GET", "/apps", { cookie: cookieHeader });
+                    parsed = parseMyTgAppsHtml(appsPage.body);
+                    if (parsed.apiId && parsed.apiHash) break;
+                }
+            }
+        }
+
+        if (!parsed.apiId || !parsed.apiHash) {
+            return res.status(400).json({
+                success: false,
+                myTgBlocked: true,
+                error: "Telegram could not auto-create an app on this network/IP. Turn off VPN or open my.telegram.org once in your browser, then check 'I already have API ID & Hash' below.",
+            });
+        }
+
+        pendingMyTg = null;
+        saveEnvConfig({
+            TELEGRAM_API_ID: Number(parsed.apiId),
+            TELEGRAM_API_HASH: parsed.apiHash,
+        });
+
+        const otpInfo = await startTelegramOtp(Number(parsed.apiId), parsed.apiHash, phoneNumber);
+        res.json({
+            success: true,
+            apiId: Number(parsed.apiId),
+            apiHash: parsed.apiHash,
+            phoneNumber,
+            otpSent: true,
+            isCodeViaApp: otpInfo.isCodeViaApp,
+        });
+    } catch (err) {
+        res.status(400).json({
+            success: false,
+            error: `Auto-fetch failed: ${err?.errorMessage || err?.message || err}`,
+        });
+    }
+});
+
 app.post("/api/telegram/send-code", async (req, res) => {
     const { apiId, apiHash } = resolveAppCredentials(req.body);
     const phoneNumber = String(req.body?.phoneNumber || "").trim();
 
     if (!apiId || isNaN(apiId) || !apiHash || !phoneNumber) {
-        return res.status(400).json({ success: false, error: "Please enter a valid Phone Number (e.g. +91...) and API keys." });
+        return res.status(400).json({ success: false, error: "Please enter a valid Phone Number, API ID, and API Hash." });
     }
-
-    if (pendingAuth?.client) {
-        await destroyClientSafely(pendingAuth.client);
-        pendingAuth = null;
-    }
-
-    const authClient = new TelegramClient(new StringSession(""), apiId, apiHash, {
-        connectionRetries: 5,
-    });
 
     try {
-        await authClient.connect();
-        const sendResult = await authClient.sendCode({ apiId, apiHash }, phoneNumber);
-        pendingAuth = {
-            client: authClient,
-            apiId,
-            apiHash,
-            phoneNumber,
-            phoneCodeHash: sendResult.phoneCodeHash,
-            awaitingPassword: false,
-        };
+        const otpInfo = await startTelegramOtp(apiId, apiHash, phoneNumber);
         res.json({
             success: true,
-            isCodeViaApp: Boolean(sendResult.isCodeViaApp),
+            isCodeViaApp: otpInfo.isCodeViaApp,
         });
     } catch (err) {
-        await destroyClientSafely(authClient);
-        pendingAuth = null;
         res.status(400).json({
             success: false,
             error: `Failed to send OTP: ${err?.errorMessage || err?.message || err}`,
@@ -758,7 +953,7 @@ app.post("/api/telegram/verify-code", async (req, res) => {
         pendingAuth = null;
         await activateTelegramClient(authClient, apiId, apiHash, sessionString);
         console.log("✅ Browser OTP login successful! Session saved to .env.");
-        res.json({ success: true, sessionString, user: telegramUser });
+        res.json({ success: true, apiId, apiHash, sessionString, user: telegramUser });
     } catch (err) {
         const msg = err?.errorMessage || err?.message || "Verification failed";
         if (/PHONE_CODE_EXPIRED|AUTH_RESTART/i.test(msg)) {
@@ -780,6 +975,7 @@ app.post("/api/telegram/logout", async (req, res) => {
     telegramUser = null;
     telegramLastError = null;
     mediaCache.clear();
+    pendingMyTg = null;
     clearEnvSession();
     if (pendingAuth?.client) {
         await destroyClientSafely(pendingAuth.client);
@@ -936,6 +1132,7 @@ app.post("/api/app/reset", async (req, res) => {
     telegramUser = null;
     telegramLastError = null;
     mediaCache.clear();
+    pendingMyTg = null;
     clearEnvSession();
     delete process.env.TELEGRAM_API_ID;
     delete process.env.TELEGRAM_API_HASH;
